@@ -76,23 +76,66 @@ def get_swiggy_ratings(search_name, restaurant_id=None, lat=17.4400802, lng=78.3
     return {"rating": None, "total_count": None}
 
 
+def _extract_zomato_metrics(basic_info):
+    """Extract dining and delivery ratings/counts from Zomato SECTION_BASIC_INFO."""
+    rating_new = basic_info.get('rating_new', {}).get('ratings', {})
+    dining_obj = rating_new.get('DINING', {})
+    delivery_obj = rating_new.get('DELIVERY', {})
+
+    dining_rating = float(dining_obj.get('rating')) if dining_obj.get('rating') else None
+    dining_count = int(dining_obj.get('reviewCount')) if dining_obj.get('reviewCount') and str(dining_obj.get('reviewCount')).isdigit() else None
+
+    delivery_rating = float(delivery_obj.get('rating')) if delivery_obj.get('rating') else None
+    delivery_count = int(delivery_obj.get('reviewCount')) if delivery_obj.get('reviewCount') and str(delivery_obj.get('reviewCount')).isdigit() else None
+
+    overall_rating = float(basic_info.get('rating', {}).get('aggregate_rating', 0) or 0) or None
+    overall_votes = int(basic_info.get('rating', {}).get('votes', 0) or 0) or None
+
+    return {
+        "dining_rating": dining_rating or overall_rating,
+        "dining_count": dining_count or overall_votes,
+        "delivery_rating": delivery_rating or overall_rating,
+        "delivery_count": delivery_count or overall_votes,
+        "overall_rating": overall_rating,
+        "overall_votes": overall_votes,
+    }
+
+
 def get_zomato_ratings(restaurant_slug):
     """
     Fetch dining and delivery ratings and review counts from Zomato.
+    Tries Zomato's webroutes JSON endpoint first, then falls back to HTML scraping.
     """
+    session = requests.Session()
+    session.headers.update(HEADERS)
+
+    # 1. Try Zomato webroutes JSON endpoint
+    webroutes_url = f"https://www.zomato.com/webroutes/getPage?page_url=/hyderabad/{restaurant_slug}"
+    try:
+        r = session.get(webroutes_url, headers={"Accept": "application/json"}, timeout=12)
+        if r.status_code == 200:
+            data = r.json()
+            basic_info = data.get("page_data", {}).get("sections", {}).get("SECTION_BASIC_INFO", {})
+            if basic_info:
+                return _extract_zomato_metrics(basic_info)
+        else:
+            print(f"[Zomato] webroutes returned HTTP {r.status_code} for {restaurant_slug}")
+    except Exception as e:
+        print(f"[Zomato] webroutes error for {restaurant_slug}: {e}")
+
+    # 2. Fallback to Zomato HTML page
     url = f"https://www.zomato.com/hyderabad/{restaurant_slug}"
     try:
-        r = requests.get(url, headers=HEADERS, timeout=12)
+        r = session.get(url, timeout=12)
         if r.status_code == 200:
             soup = BeautifulSoup(r.text, 'html.parser')
-            
+
             # Check for __PRELOADED_STATE__
             match = re.search(r'window\.__PRELOADED_STATE__\s*=\s*JSON\.parse\("((?:\\.|[^"\\])*)"\);', r.text)
             if match:
                 raw = match.group(1).encode('utf-8').decode('unicode-escape')
                 data = json.loads(raw)
-                
-                # Look for SECTION_BASIC_INFO
+
                 basic_info = None
                 res_obj = data.get('pages', {}).get('restaurant', {})
                 for k, v in res_obj.items():
@@ -101,31 +144,8 @@ def get_zomato_ratings(restaurant_slug):
                         break
 
                 if basic_info:
-                    rating_new = basic_info.get('rating_new', {}).get('ratings', {})
-                    dining_obj = rating_new.get('DINING', {})
-                    delivery_obj = rating_new.get('DELIVERY', {})
-                    
-                    # Dining stats
-                    dining_rating = float(dining_obj.get('rating')) if dining_obj.get('rating') else None
-                    dining_count = int(dining_obj.get('reviewCount')) if dining_obj.get('reviewCount') and dining_obj.get('reviewCount').isdigit() else None
-                    
-                    # Delivery stats
-                    delivery_rating = float(delivery_obj.get('rating')) if delivery_obj.get('rating') else None
-                    delivery_count = int(delivery_obj.get('reviewCount')) if delivery_obj.get('reviewCount') and delivery_obj.get('reviewCount').isdigit() else None
-                    
-                    # Fallback aggregate
-                    overall_rating = float(basic_info.get('rating', {}).get('aggregate_rating', 0)) or None
-                    overall_votes = int(basic_info.get('rating', {}).get('votes', 0)) or None
+                    return _extract_zomato_metrics(basic_info)
 
-                    return {
-                        "dining_rating": dining_rating or overall_rating,
-                        "dining_count": dining_count or overall_votes,
-                        "delivery_rating": delivery_rating or overall_rating,
-                        "delivery_count": delivery_count or overall_votes,
-                        "overall_rating": overall_rating,
-                        "overall_votes": overall_votes
-                    }
-                    
             # Fallback to LD+JSON
             scripts = soup.find_all('script', type='application/ld+json')
             for s in scripts:
@@ -138,6 +158,8 @@ def get_zomato_ratings(restaurant_slug):
                         "delivery_rating": float(agg.get('ratingValue', 0)),
                         "delivery_count": int(agg.get('ratingCount', 0)),
                     }
+        else:
+            print(f"[Zomato] HTML page returned HTTP {r.status_code} for {restaurant_slug}")
     except Exception as e:
         print(f"[Zomato] Error fetching {restaurant_slug}: {e}")
     return {"dining_rating": None, "dining_count": None, "delivery_rating": None, "delivery_count": None}

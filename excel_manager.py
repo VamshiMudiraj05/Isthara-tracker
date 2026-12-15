@@ -163,11 +163,15 @@ def update_excel_with_ratings(ratings_dict, custom_date_str=None):
         previous_month = (today.replace(day=1) - timedelta(days=1)).month
         rows = [row for row in rows if _month_number_from_date_label(row[0]) != previous_month]
     
-    # Check if date_str is already in rows
+    # Check if date_str is already in rows; preserve existing values when new metrics are None
     updated = False
     for idx, r in enumerate(rows):
         if str(r[0]).strip().lower() == date_str.strip().lower():
-            rows[idx] = new_row
+            merged = [date_str]
+            for i in range(1, len(new_row)):
+                old_val = r[i] if i < len(r) else None
+                merged.append(new_row[i] if new_row[i] is not None else old_val)
+            rows[idx] = merged
             updated = True
             break
             
