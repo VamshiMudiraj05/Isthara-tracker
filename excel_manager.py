@@ -6,7 +6,7 @@ from config import EXCEL_FILE_PATH, BASE_DIR
 
 # Historical seed data from user's table
 HISTORICAL_SEED_DATA = [
-    ["1 Oct", 144, 4.5, 231, 4.4, 28, 5.0, 74, 4.2, 52, 3.7],
+    ["1 Oct", 144, 4.5, 231, 4.4, None, None, 28, 5.0, 74, 4.2, 52, 3.7],
 ]
 
 def format_date_label(dt=None):
@@ -105,6 +105,8 @@ def load_or_create_rows():
     try:
         wb = openpyxl.load_workbook(source_file, data_only=True)
         ws = wb.active
+        is_legacy_layout = ws.max_column < 13 or str(ws.cell(row=1, column=6).value or "").strip() == "Casa Loco Express"
+        col_end = 12 if is_legacy_layout else 14
         rows = []
         # Data starts from row 4
         for r in range(4, ws.max_row + 1):
@@ -113,9 +115,12 @@ def load_or_create_rows():
                 continue
             normalized_date = normalize_date_label(date_val)
             row_vals = [normalized_date]
-            for c in range(2, 12):
+            for c in range(2, col_end):
                 val = ws.cell(row=r, column=c).value
                 row_vals.append(val)
+            if is_legacy_layout:
+                # Insert empty Kiplings Vashi (Google) columns between Kiplings Hyderabad and Casa Loco Express
+                row_vals[5:5] = [None, None]
             rows.append(row_vals)
         return rows if rows else list(HISTORICAL_SEED_DATA)
     except Exception as e:
@@ -133,6 +138,7 @@ def update_excel_with_ratings(ratings_dict, custom_date_str=None):
     date_str = get_tracking_date_label(custom_date_str, today)
     
     k = ratings_dict.get("kiplings", {})
+    v = ratings_dict.get("kiplings_vashi", {})
     c = ratings_dict.get("casa_loco", {})
 
     new_row = [
@@ -141,6 +147,8 @@ def update_excel_with_ratings(ratings_dict, custom_date_str=None):
         k.get("google_rating"),
         k.get("zomato_count"),
         k.get("zomato_rating"),
+        v.get("google_count"),
+        v.get("google_rating"),
         c.get("google_count"),
         c.get("google_rating"),
         c.get("zomato_count"),
@@ -222,36 +230,41 @@ def save_styled_excel(rows_data):
 
     # 1. Header Values & Merges
     ws["A1"] = "Date"
-    ws["B1"] = "Kiplings"
-    ws["F1"] = "Casa Loco Express"
+    ws["B1"] = "Kiplings Hyderabad"
+    ws["F1"] = "Kiplings Vashi"
+    ws["H1"] = "Casa Loco Express"
 
     ws["B2"] = "Google"
     ws["D2"] = "Zomato"
     ws["F2"] = "Google"
-    ws["H2"] = "Zomato - Delivery"
-    ws["J2"] = "Swiggy - Delivery"
+    ws["H2"] = "Google"
+    ws["J2"] = "Zomato - Delivery"
+    ws["L2"] = "Swiggy - Delivery"
 
     headers_row_3 = [
         "", # Date
-        "Total no", "Rating", # Kiplings Google
-        "Total no", "Rating", # Kiplings Zomato
+        "Total no", "Rating", # Kiplings Hyderabad Google
+        "Total no", "Rating", # Kiplings Hyderabad Zomato
+        "Total no", "Rating", # Kiplings Vashi Google
         "Total no", "Rating", # Casa Loco Google
         "Total no", "Rating", # Casa Loco Zomato Delivery
         "Total no", "Rating", # Casa Loco Swiggy Delivery
     ]
-    for col_idx in range(2, 12):
+    for col_idx in range(2, 14):
         ws.cell(row=3, column=col_idx, value=headers_row_3[col_idx-1])
 
     # Merge cell ranges
     merge_list = [
         "A1:A3",
         "B1:E1",
-        "F1:K1",
+        "F1:G1",
+        "H1:M1",
         "B2:C2",
         "D2:E2",
         "F2:G2",
         "H2:I2",
         "J2:K2",
+        "L2:M2",
     ]
     for m in merge_list:
         ws.merge_cells(m)
@@ -263,7 +276,7 @@ def save_styled_excel(rows_data):
 
     # Apply formatting to all header cells
     for r in range(1, 4):
-        for c in range(1, 12):
+        for c in range(1, 14):
             cell = ws.cell(row=r, column=c)
             cell.alignment = align_center
             cell.fill = fill_white
@@ -299,7 +312,7 @@ def save_styled_excel(rows_data):
             # Format numbers & values
             if col_idx == 1:
                 cell.value = str(val) if val is not None else ""
-            elif col_idx in [3, 5, 7, 9, 11]:  # Rating columns (e.g. 4.4, 5.0, 3.8)
+            elif col_idx in [3, 5, 7, 9, 11, 13]:  # Rating columns (e.g. 4.4, 5.0, 3.8)
                 try:
                     if val is not None and str(val).strip() != "":
                         cell.value = float(val)
@@ -308,7 +321,7 @@ def save_styled_excel(rows_data):
                         cell.value = ""
                 except (ValueError, TypeError):
                     cell.value = val
-            elif col_idx in [2, 4, 6, 8, 10]:  # Count columns (e.g. 116, 28, 63)
+            elif col_idx in [2, 4, 6, 8, 10, 12]:  # Count columns (e.g. 116, 28, 63)
                 try:
                     if val is not None and str(val).strip() != "":
                         cell.value = int(val)
@@ -324,9 +337,9 @@ def save_styled_excel(rows_data):
 
     # 3. Adjust Column Widths to match exact proportions
     ws.column_dimensions['A'].width = 13.5
-    for col_letter in ['B', 'D', 'F', 'H', 'J']:
+    for col_letter in ['B', 'D', 'F', 'H', 'J', 'L']:
         ws.column_dimensions[col_letter].width = 11.5
-    for col_letter in ['C', 'E', 'G', 'I', 'K']:
+    for col_letter in ['C', 'E', 'G', 'I', 'K', 'M']:
         ws.column_dimensions[col_letter].width = 10.5
 
     # Save to file
@@ -339,6 +352,7 @@ if __name__ == "__main__":
     # Test update with dummy data
     test_ratings = {
         "kiplings": {"google_count": 124, "google_rating": 4.5, "zomato_count": 194, "zomato_rating": 4.3},
+        "kiplings_vashi": {"google_count": 15, "google_rating": 4.6},
         "casa_loco": {"google_count": 28, "google_rating": 5.0, "zomato_count": 68, "zomato_rating": 4.3, "swiggy_count": 46, "swiggy_rating": 3.8}
     }
     rows, path = update_excel_with_today_ratings(test_ratings)

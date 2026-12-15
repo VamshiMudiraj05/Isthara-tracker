@@ -37,7 +37,7 @@ EXCEL_FILE_PATH = DATA_DIR / "restaurant_ratings.xlsx"
 RESTAURANTS_CONFIG = {
     "kiplings": {
         "name": "Kipling's Déli & Bistro",
-        "display_name": "Kiplings",
+        "display_name": "Kiplings Hyderabad",
         "location": "Inorbit Mall, Madhapur, Hyderabad",
         "zomato_slug": "kiplings-deli-bistro-hitech-city",
         "swiggy_name": "Kiplings Deli and Bistro",
@@ -46,6 +46,13 @@ RESTAURANTS_CONFIG = {
         "lng": 78.3855,
         "google_query": "Kiplings Deli & Bistro Hyderabad",
         "google_place_id": "ChIJSUG0WACRyzsRuUFml9cpIFQ"
+    },
+    "kiplings_vashi": {
+        "name": "Kipling's Déli & Bistro - Vashi",
+        "display_name": "Kiplings Vashi",
+        "location": "Vashi, Navi Mumbai",
+        "google_query": "Kiplings Deli & Bistro Vashi Navi Mumbai",
+        "google_place_id": "ChIJ6fyF3L3B5zsRT0Qi_vnY9Bw"
     },
     "casa_loco": {
         "name": "Casa Loco Express",

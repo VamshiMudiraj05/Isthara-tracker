@@ -21,13 +21,14 @@ def generate_html_table(rows_data, recipient=None):
         font_weight = "600" if is_latest else "400"
         
         row_cells = f"<td style='padding: 8px 10px; border: 1px solid #D3D3D3; text-align: center; font-weight: {font_weight}; font-size: 12px;'>{r[0]}</td>"
+        rating_cols = {2, 4, 6, 8, 10, 12}
         for c_idx in range(1, len(r)):
             val = r[c_idx]
             if val is None or str(val).strip() == "":
                 formatted_val = "-"
-            elif isinstance(val, float) or c_idx in [2, 4, 6, 8, 10]:
+            elif isinstance(val, float) or c_idx in rating_cols:
                 try:
-                    if c_idx in [2, 4, 6, 8, 10]:  # Rating columns
+                    if c_idx in rating_cols:  # Rating columns
                         formatted_val = f"{float(val):.1f}"
                     else:
                         formatted_val = f"{int(val):,}"
@@ -43,9 +44,9 @@ def generate_html_table(rows_data, recipient=None):
                     prev_num = float(prev_row[c_idx])
                     diff = cur_num - prev_num
                     if diff > 0:
-                        diff_badge = f"<span style='color: #16A34A; font-size: 10px; font-weight: bold; margin-left: 2px;'> (+{int(diff) if c_idx not in [2,4,6,8,10] else f'{diff:.1f}'})</span>"
+                        diff_badge = f"<span style='color: #16A34A; font-size: 10px; font-weight: bold; margin-left: 2px;'> (+{int(diff) if c_idx not in rating_cols else f'{diff:.1f}'})</span>"
                     elif diff < 0:
-                        diff_badge = f"<span style='color: #DC2626; font-size: 10px; font-weight: bold; margin-left: 2px;'> ({int(diff) if c_idx not in [2,4,6,8,10] else f'{diff:.1f}'})</span>"
+                        diff_badge = f"<span style='color: #DC2626; font-size: 10px; font-weight: bold; margin-left: 2px;'> ({int(diff) if c_idx not in rating_cols else f'{diff:.1f}'})</span>"
                 except Exception:
                     pass
             
@@ -76,21 +77,23 @@ def generate_html_table(rows_data, recipient=None):
                 border: 1px solid #E2E8F0;
             }}
             .header {{
-                background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
-                color: #FFFFFF;
+                background-color: #F1F5F9;
+                color: #0F172A;
                 padding: 20px 24px;
                 text-align: left;
+                border-bottom: 2px solid #CBD5E1;
             }}
             .header h1 {{
                 margin: 0;
                 font-size: 20px;
                 font-weight: 700;
                 letter-spacing: -0.02em;
+                color: #0F172A;
             }}
             .header p {{
                 margin: 4px 0 0 0;
-                opacity: 0.85;
                 font-size: 13px;
+                color: #475569;
             }}
             .body-content {{
                 padding: 20px 24px;
@@ -131,9 +134,9 @@ def generate_html_table(rows_data, recipient=None):
     </head>
     <body>
         <div class="card">
-            <div class="header">
-                <h1>Daily Restaurant Ratings Report</h1>
-                <p>Kiplings &bull; Casa Loco Express | Data for {last_row[0]}</p>
+            <div class="header" style="background-color: #F1F5F9; color: #0F172A; padding: 20px 24px; text-align: left; border-bottom: 2px solid #CBD5E1;">
+                <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #0F172A;">Daily Restaurant Ratings Report</h1>
+                <p style="margin: 4px 0 0 0; font-size: 13px; color: #475569;">Kiplings Hyderabad &bull; Kiplings Vashi &bull; Casa Loco Express | Data for {last_row[0]}</p>
             </div>
             <div class="body-content">
                 <p style="font-size: 13px; color: #334155; margin: 0 0 14px 0;">
@@ -144,17 +147,20 @@ def generate_html_table(rows_data, recipient=None):
                         <thead>
                             <tr>
                                 <th rowspan="3" style="vertical-align: middle; width: 80px; border-bottom: 2.5px solid #7F7F7F;">Date</th>
-                                <th colspan="4">Kiplings</th>
+                                <th colspan="4">Kiplings Hyderabad</th>
+                                <th colspan="2">Kiplings Vashi</th>
                                 <th colspan="6">Casa Loco Express</th>
                             </tr>
                             <tr>
                                 <th colspan="2">Google</th>
                                 <th colspan="2">Zomato</th>
                                 <th colspan="2">Google</th>
+                                <th colspan="2">Google</th>
                                 <th colspan="2">Zomato - Delivery</th>
                                 <th colspan="2">Swiggy - Delivery</th>
                             </tr>
                             <tr class="header-divider">
+                                <th>Total no</th><th>Rating</th>
                                 <th>Total no</th><th>Rating</th>
                                 <th>Total no</th><th>Rating</th>
                                 <th>Total no</th><th>Rating</th>
@@ -187,7 +193,7 @@ def send_ratings_email(rows_data, excel_path, recipient=None):
     to_header = ", ".join(recipient_list)
 
     today_label = rows_data[-1][0] if rows_data else "Today"
-    subject = f"Daily Ratings Report - Kiplings & Casa Loco Express ({today_label})"
+    subject = f"Daily Ratings Report - Kiplings Hyderabad, Kiplings Vashi & Casa Loco Express ({today_label})"
 
     # Check if SMTP credentials are provided
     if not SMTP_USER or not SMTP_PASSWORD:

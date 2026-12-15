@@ -174,9 +174,15 @@ def get_google_ratings(place_name, place_id=None):
                 # Check place_results or local_results
                 pr = data.get("place_results")
                 if not pr and "local_results" in data and len(data["local_results"]) > 0:
-                    target_kw = "kipling" if "kipling" in place_name.lower() else ("casa" if "casa" in place_name.lower() else "")
+                    lower_name = place_name.lower()
+                    target_kw = "kipling" if "kipling" in lower_name else ("casa" if "casa" in lower_name else "")
+                    city_kw = "vashi" if "vashi" in lower_name else ("hyderabad" if "hyderabad" in lower_name else "")
                     for item in data["local_results"]:
-                        if target_kw and target_kw in item.get("title", "").lower():
+                        title = item.get("title", "").lower()
+                        address = item.get("address", "").lower()
+                        kw_ok = (not target_kw) or (target_kw in title)
+                        city_ok = (not city_kw) or (city_kw in title or city_kw in address)
+                        if kw_ok and city_ok:
                             pr = item
                             break
                     if not pr:
@@ -250,20 +256,26 @@ def get_google_ratings(place_name, place_id=None):
 def fetch_all_ratings():
     """
     Fetches all metrics required for the daily spreadsheet:
-    - Kiplings: Google (Count, Rating), Zomato (Count, Rating)
+    - Kiplings Hyderabad: Google (Count, Rating), Zomato (Count, Rating)
+    - Kiplings Vashi: Google (Count, Rating)
     - Casa Loco Express: Google (Count, Rating), Zomato - Delivery (Count, Rating), Swiggy - Delivery (Count, Rating)
     """
     print("\n==========================================")
     print("Fetching today's restaurant ratings...")
     print("==========================================")
 
-    # 1. Kiplings
+    # 1. Kiplings Hyderabad
     k_cfg = RESTAURANTS_CONFIG["kiplings"]
     print(f"Fetching data for {k_cfg['display_name']}...")
     k_zomato = get_zomato_ratings(k_cfg["zomato_slug"])
     k_google = get_google_ratings(k_cfg["google_query"], k_cfg["google_place_id"])
 
-    # 2. Casa Loco Express
+    # 2. Kiplings Vashi (Google reviews only)
+    v_cfg = RESTAURANTS_CONFIG["kiplings_vashi"]
+    print(f"Fetching data for {v_cfg['display_name']}...")
+    v_google = get_google_ratings(v_cfg["google_query"], v_cfg.get("google_place_id"))
+
+    # 3. Casa Loco Express
     c_cfg = RESTAURANTS_CONFIG["casa_loco"]
     print(f"Fetching data for {c_cfg['display_name']}...")
     c_swiggy = get_swiggy_ratings(c_cfg["swiggy_name"], c_cfg["swiggy_id"], c_cfg["lat"], c_cfg["lng"])
@@ -276,6 +288,10 @@ def fetch_all_ratings():
             "google_rating": k_google.get("rating"),
             "zomato_count": k_zomato.get("dining_count") or k_zomato.get("overall_votes"),
             "zomato_rating": k_zomato.get("dining_rating") or k_zomato.get("overall_rating"),
+        },
+        "kiplings_vashi": {
+            "google_count": v_google.get("total_count"),
+            "google_rating": v_google.get("rating"),
         },
         "casa_loco": {
             "google_count": c_google.get("total_count"),
@@ -290,10 +306,13 @@ def fetch_all_ratings():
     print("\nSummary of Fetched Ratings:")
     k_g_c = data['kiplings']['google_count'] if data['kiplings']['google_count'] is not None else "N/A"
     k_g_r = data['kiplings']['google_rating'] if data['kiplings']['google_rating'] is not None else "N/A"
+    v_g_c = data['kiplings_vashi']['google_count'] if data['kiplings_vashi']['google_count'] is not None else "N/A"
+    v_g_r = data['kiplings_vashi']['google_rating'] if data['kiplings_vashi']['google_rating'] is not None else "N/A"
     c_g_c = data['casa_loco']['google_count'] if data['casa_loco']['google_count'] is not None else "N/A"
     c_g_r = data['casa_loco']['google_rating'] if data['casa_loco']['google_rating'] is not None else "N/A"
 
-    print(f"- Kiplings -> Google: {k_g_c} reviews ({k_g_r} stars), Zomato: {data['kiplings']['zomato_count']} reviews ({data['kiplings']['zomato_rating']} stars)")
+    print(f"- Kiplings Hyderabad -> Google: {k_g_c} reviews ({k_g_r} stars), Zomato: {data['kiplings']['zomato_count']} reviews ({data['kiplings']['zomato_rating']} stars)")
+    print(f"- Kiplings Vashi -> Google: {v_g_c} reviews ({v_g_r} stars)")
     print(f"- Casa Loco -> Google: {c_g_c} reviews ({c_g_r} stars), Zomato Delivery: {data['casa_loco']['zomato_count']} reviews ({data['casa_loco']['zomato_rating']} stars), Swiggy Delivery: {data['casa_loco']['swiggy_count']} reviews ({data['casa_loco']['swiggy_rating']} stars)")
     print("==========================================\n")
 
