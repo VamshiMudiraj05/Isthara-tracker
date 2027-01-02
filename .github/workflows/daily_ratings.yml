@@ -35,9 +35,13 @@ jobs:
         run: |
           python main.py --run-now
 
-      - name: Commit and Push Updated Excel Sheet
+      - name: Commit and Push Run Status & Excel Sheet
+        if: always()
         run: |
+          mkdir -p data
+          echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') | status=${{ job.status }}" > data/last_run.txt
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/restaurant_ratings.xlsx
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update daily restaurant ratings [skip ci]" && git pull --rebase && git push)
+          git add data/last_run.txt
+          [ -f data/restaurant_ratings.xlsx ] && git add data/restaurant_ratings.xlsx || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Daily run (${{ job.status }}) [skip ci]" && git pull --rebase && git push)
